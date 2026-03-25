@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="tr">
+
+<head>
+  <meta charset="UTF-8">
+  <title>ThreatCheck - USOM URL Tehdit Sorgulama</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+  <div class="scanline"></div>
+  <div class="settings-overlay" id="settings-modal" style="display:none;">
+    <div class="settings-box">
+      <div class="settings-header">
+        <span>⚙ AYARLAR</span>
+        <button class="settings-close" id="settings-close">&times;</button>
+      </div>
+      
+      <div class="settings-section">
+        <div class="sec-title">URLScan.io API Key</div>
+        <div class="sec-desc">Screenshot önizleme ve derin analiz için gerekli. Ücretsiz.</div>
+        <input type="password" id="api-key-input" class="modern-input" placeholder="xxxx-xxxx-xxxx-xxxx">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px;">
+          <a href="https://urlscan.io/user/signup" target="_blank" class="sec-link">→ Ücretsiz API key al</a>
+          <button id="save-key-btn" class="modern-btn">[ KAYDET ]</button>
+        </div>
+        <div id="api-status-text" class="status-ind passive">● API key girilmedi — sadece USOM sorgusu çalışır</div>
+      </div>
+
+      <div class="settings-section">
+        <div class="sec-title">Otomatik Yenileme</div>
+        <div class="sec-desc">USOM listesi kaç dakikada bir yenilensin?</div>
+        <div class="toggle-group" id="refresh-group">
+          <button class="tgl-btn" data-val="1">1 dk</button>
+          <button class="tgl-btn active" data-val="5">5 dk</button>
+          <button class="tgl-btn" data-val="10">10 dk</button>
+          <button class="tgl-btn" data-val="30">30 dk</button>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <div class="sec-title">Arama Geçmişi</div>
+        <div class="sec-desc">Son 10 arama localStorage'da saklanır.</div>
+        <button id="clear-history-btn" class="danger-btn">[ GEÇMİŞİ TEMİZLE ]</button>
+      </div>
+
+      <div class="settings-section" style="border-bottom:none; margin-bottom:0;">
+        <div class="sec-title">Veri Kaynakları</div>
+        <div class="sec-desc">Hangi kaynaklar aktif olsun?</div>
+        
+        <div class="source-row">
+          <div>
+            <div class="src-label">USOM url-list.txt</div>
+            <div class="src-desc">Ana tehdit listesi</div>
+          </div>
+          <div class="switch disabled"><div class="switch-knob"></div></div>
+        </div>
+
+        <div class="source-row">
+          <div>
+            <div class="src-label">USOM RSS Feed</div>
+            <div class="src-desc">Tarih ve kategori bilgisi</div>
+          </div>
+          <div class="switch active" id="sw-rss"><div class="switch-knob"></div></div>
+        </div>
+
+        <div class="source-row">
+          <div>
+            <div class="src-label">URLScan.io</div>
+            <div class="src-desc">Screenshot ve derin analiz</div>
+          </div>
+          <div class="switch" id="sw-urlscan"><div class="switch-knob"></div></div>
+        </div>
+      </div>
+
+      <div class="settings-footer">
+        Tüm ayarlar tarayıcıda saklanır. Sunucuya gönderilmez.
+      </div>
+    </div>
+  </div>
+
+  <div class="titlebar">
+    <div class="titlebar-left">
+      <span class="title-dot" style="background:#ff5f57"></span>
+      <span class="title-dot" style="background:#ffbd2e"></span>
+      <span class="title-dot" style="background:#28ca41"></span>
+    </div>
+    <div class="titlebar-center">threatcheck — bash — 120x40</div>
+    <div class="titlebar-right">
+      <span class="title-pulse" id="sync-dot" style="display:none;"></span>
+      <span id="last-update" style="margin-right:8px;">USOM YÜKLENİYOR...</span>
+      <span id="api-status-header" style="color:#f0b43c; font-size:10px; margin-right:8px;">● URLScan: Key Gerekli</span>
+      <button id="settings-btn" class="settings-btn" style="margin-left:4px; font-size:12px;"
+        title="URLScan Ayarları">⚙️</button>
+      <div id="live-clock" style="display:none;"></div>
+      <div id="sync-status" style="display:none;"></div>
+    </div>
+  </div>
+
+  <div class="container">
+
+    <div class="error-banner" id="error-banner">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+        <path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z" />
+      </svg>
+      <span>Veri çekilemedi, lütfen daha sonra tekrar deneyin.</span>
+    </div>
+
+    <div class="hero-section stagger-1">
+      <div class="hero-content">
+        <h1 class="hero-title">THREAT<span style="color:var(--prompt-blue)">CHECK</span></h1>
+        <div class="hero-badge"><span class="pulse-dot"></span> CANLI</div>
+      </div>
+      <p class="hero-subtitle">USOM & URLScan.io Threat Intelligence Dashboard</p>
+    </div>
+
+    <div class="stats-bar stagger-2">
+      <div class="stat-card">
+        <div class="stat-title">Toplam Zararlı URL</div>
+        <div class="stat-value loading-text" id="stat-total">Yükleniyor...</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-title">RSS Son 50 Kayıt</div>
+        <div class="stat-value loading-text" id="stat-rss">Yükleniyor...</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-title">Son Güncelleme</div>
+        <div class="stat-value" id="stat-update" style="font-size: 1.5rem; margin-top: 0.5rem">-</div>
+      </div>
+    </div>
+
+    <div class="search-area stagger-3">
+      <div class="prompt-line">
+        <span style="color:var(--prompt-blue)">threatcheck@usom</span><span style="color:var(--text-dim)">:</span><span
+          style="color:var(--path-blue)">~</span><span style="color:var(--text-dim)">$</span> check-url
+        --db=usom,urlscan
+      </div>
+      <div class="search-input-wrapper">
+        <span class="caret">›</span>
+        <input type="text" id="search-input" class="search-input" placeholder="domain / url girin..." autocomplete="off"
+          disabled>
+        <button id="search-btn" class="search-btn" disabled>[ TARA ]</button>
+      </div>
+      <div class="history-chips" id="history-chips"></div>
+
+      <div class="search-loading" id="search-loading" style="text-align:left; padding: 10px 14px;">
+        <span class="caret" id="progress-bar">&#9607;</span> taranıyor...
+      </div>
+
+      <div class="result-area" id="result-area">
+        <div class="result-card result-layout" id="result-card">
+          <div class="result-details-wrapper" style="display:flex; flex-direction:column; flex:1;">
+            <div class="res-header" id="res-header"></div>
+            <div class="res-body" id="res-body"></div>
+            <div id="result-icon" style="display:none;"></div>
+            <div id="result-status" style="display:none;"></div>
+            <div id="result-target-url" style="display:none;"></div>
+            <div id="result-safe-note" style="display:none;"></div>
+            <div id="result-meta" style="display:none;"></div>
+            <div id="meta-date" style="display:none;"></div>
+            <div id="meta-category" style="display:none;"></div>
+            <div id="meta-desc" style="display:none;"></div>
+          </div>
+
+          <div class="urlscan-panel" id="urlscan-panel" style="display: none;">
+            <div class="urlscan-header">
+              <span>URLScan.io Analizi</span>
+              <span class="urlscan-timer" id="us-timer"></span>
+            </div>
+            <div class="screenshot-area" id="us-screenshot-area">
+              <div class="skeleton" id="us-skel"></div>
+              <img id="us-img" style="display:none;" />
+              <div class="screenshot-overlay" id="us-overlay" style="display:none;">⚠ ZARARLI</div>
+            </div>
+            <div class="urlscan-body" id="us-body">
+              <div id="us-loading-texts" style="color:#ffffff; text-align:center; margin:auto;">Taranıyor...</div>
+              <div id="us-content" style="display:none; flex-direction:column; gap:0.5rem;">
+                <div id="us-verdict"></div>
+                <div class="us-chips" id="us-chips"></div>
+                <div class="us-stats" id="us-stats"></div>
+                <a class="us-link" id="us-link" href="#" target="_blank">URLScan.io'da tam raporu gör →</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="recent-threats stagger-3">
+      <div class="sect-title"><span style="color:var(--prompt-blue)">root@threatcheck</span><span style="color:var(--text-dim)">:</span><span style="color:var(--path-blue)">~/logs</span><span style="color:var(--text-dim)">#</span> tail -n 50 /var/log/threats.log</div>
+      <div>
+        <table>
+          <thead>
+            <tr>
+              <th>URL</th>
+              <th>Tarih</th>
+              <th>Kategori</th>
+            </tr>
+          </thead>
+          <tbody id="table-body">
+            <tr>
+              <td colspan="3" style="text-align: center; color: var(--text-muted); font-size:11px;">Veriler
+                yükleniyor...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pagination" id="pagination"></div>
+    </div>
+  </div>
+
+  <!-- settings modal removed -->
+
+  <div class="modal-overlay" id="lightbox-modal">
+    <div style="text-align:center;">
+      <img id="lightbox-img" class="lightbox-img" />
+      <div class="lightbox-actions">
+        <a id="lightbox-link" href="#" target="_blank" class="search-btn"
+          style="display:inline-block; text-decoration:none; padding:1rem 2rem;">URLScan.io'da Aç</a>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast">Mesaj</div>
+
+  <footer>Veri Kaynağı: USOM (usom.gov.tr) | Bu araç yalnızca bilgilendirme amaçlıdır. | &copy; <span id="year"></span>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+
+</html>
